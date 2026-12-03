@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- * DhakshaGroundControl boot screen.
+ * SakshamGroundControl boot screen.
  *
  * Continues the static Android launch image (same colour, same logo size and
  * position) with a quadcopter flight animation and a simulated loading bar,
@@ -157,7 +157,7 @@ Rectangle {
             spacing:                    track.height
 
             Text {
-                text:           root._progress < 0.20 ? qsTr("Starting DhakshaGroundControl…")
+                text:           root._progress < 0.20 ? qsTr("Starting SakshamGroundControl…")
                               : root._progress < 0.45 ? qsTr("Initializing communication links…")
                               : root._progress < 0.70 ? qsTr("Loading maps and flight tools…")
                               : root._progress < 0.95 ? qsTr("Preparing for takeoff…")

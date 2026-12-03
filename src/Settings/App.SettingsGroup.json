@@ -327,11 +327,29 @@
     "default":     false
 },
 {
-    "name":             "forwardMavlinkHostName",
-    "shortDesc": "Host name",
-    "longDesc":  "Host name to forward mavlink to. i.e: localhost:14445",
+    "name":             "forwardMavlinkAddress",
+    "shortDesc": "External system IP address",
+    "longDesc":  "IP address (or host name) of the external system MAVLink is forwarded to over UDP. i.e: 192.168.1.50",
     "type":             "string",
-    "default":     "localhost:14445"
+    "default":     "127.0.0.1"
+},
+{
+    "name":             "forwardMavlinkPort",
+    "shortDesc": "External system UDP port",
+    "longDesc":  "UDP port of the external system MAVLink is forwarded to.",
+    "type":             "uint16",
+    "min":              1,
+    "max":              65535,
+    "default":     14445
+},
+{
+    "name":             "forwardMavlinkVersion",
+    "shortDesc": "Forwarded MAVLink version",
+    "longDesc":  "MAVLink protocol version of the forwarded data. 'Same as vehicle' sends every message exactly as it was received. MAVLink 1.0 cannot carry messages with an id above 255, those are not forwarded.",
+    "type":             "uint8",
+    "enumStrings":      "Same as vehicle,MAVLink 1.0,MAVLink 2.0",
+    "enumValues":       "0,1,2",
+    "default":     0
 }
 ]
 }

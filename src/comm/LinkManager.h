@@ -58,6 +58,8 @@ public:
     Q_PROPERTY(QStringList          serialBaudRates         READ serialBaudRates        CONSTANT)
     Q_PROPERTY(QStringList          serialPortStrings       READ serialPortStrings      NOTIFY commPortStringsChanged)
     Q_PROPERTY(QStringList          serialPorts             READ serialPorts            NOTIFY commPortsChanged)
+    Q_PROPERTY(bool                 mavlinkForwardingActive READ mavlinkForwardingActive NOTIFY mavlinkForwardingActiveChanged) ///< true: forwarding link is up and has a valid target
+    Q_PROPERTY(quint64              mavlinkForwardedCount   READ mavlinkForwardedCount   NOTIFY mavlinkForwardedCountChanged)   ///< Messages sent to the current forwarding target
 
     /// Create/Edit Link Configuration
     Q_INVOKABLE LinkConfiguration*  createConfiguration         (int type, const QString& name);
@@ -104,6 +106,12 @@ public:
     /// Returns pointer to the mavlink forwarding link, or nullptr if it does not exist
     SharedLinkInterfacePtr mavlinkForwardingLink();
 
+    bool    mavlinkForwardingActive (void) const { return _mavlinkForwardingActive; }
+    quint64 mavlinkForwardedCount   (void) const { return _mavlinkForwardedCountReported; }
+
+    /// Called by MAVLinkProtocol for each message written to the forwarding link
+    void    mavlinkMessageForwarded (void) { _mavlinkForwardedCount++; }
+
     void disconnectAll(void);
 
 #ifdef QT_DEBUG
@@ -136,9 +144,12 @@ public:
 signals:
     void commPortStringsChanged();
     void commPortsChanged();
+    void mavlinkForwardingActiveChanged();
+    void mavlinkForwardedCountChanged();
 
 private slots:
     void _linkDisconnected  (void);
+    void _mavlinkForwardingSettingsChanged(void);
 
 private:
     QmlObjectListModel* _qmlLinkConfigurations      (void) { return &_qmlConfigurations; }
@@ -149,6 +160,8 @@ private:
     void                _addUDPAutoConnectLink      (void);
     void                _addZeroConfAutoConnectLink (void);
     void                _addMAVLinkForwardingLink   (void);
+    void                _removeMAVLinkForwardingLink(void);
+    void                _updateMAVLinkForwardingStatus(void);
     bool                _isSerialPortConnected      (void);
 
 #ifndef NO_SERIAL_LINK
@@ -164,6 +177,11 @@ private:
 
     AutoConnectSettings*                _autoConnectSettings;
     MAVLinkProtocol*                    _mavlinkProtocol;
+
+    bool                                _mavlinkForwardingTargetValid   = false;    ///< true: forwarding address could be resolved when the link was created
+    bool                                _mavlinkForwardingActive        = false;
+    quint64                             _mavlinkForwardedCount          = 0;
+    quint64                             _mavlinkForwardedCountReported  = 0;
 
     QList<SharedLinkInterfacePtr>       _rgLinks;
     QList<SharedLinkConfigurationPtr>   _rgLinkConfigs;

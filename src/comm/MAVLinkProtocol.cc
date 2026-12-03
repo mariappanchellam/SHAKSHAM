@@ -192,6 +192,35 @@ void MAVLinkProtocol::logSentBytes(LinkInterface* link, QByteArray b){
  * @see LinkInterface
  **/
 
+int MAVLinkProtocol::forwardingSendBuffer(uint8_t* buf, const mavlink_message_t& message, int version)
+{
+    const bool receivedAsV1 = message.magic == MAVLINK_STX_MAVLINK1;
+
+    if ((version != 1 && version != 2) || (version == 1) == receivedAsV1) {
+        // No conversion: byte for byte what the vehicle sent, a MAVLink 2 signature included
+        return mavlink_msg_to_send_buffer(buf, &message);
+    }
+
+    const mavlink_msg_entry_t* entry = mavlink_get_msg_entry(message.msgid);
+    if (!entry || (version == 1 && message.msgid > 255)) {
+        return 0;
+    }
+
+    // Re-frame the payload. The parser zero filled it up to the full message length, so both
+    // directions are valid: 2.0 -> 1.0 drops the extension fields, 1.0 -> 2.0 leaves them zero.
+    // The original sequence number is kept so the receiver's loss detection stays meaningful.
+    mavlink_message_t   converted = message;
+    mavlink_status_t    status;
+    memset(&status, 0, sizeof(status));
+    status.current_tx_seq = message.seq;
+    if (version == 1) {
+        status.flags |= MAVLINK_STATUS_FLAG_OUT_MAVLINK1;
+    }
+    mavlink_finalize_message_buffer(&converted, message.sysid, message.compid, &status, entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
+
+    return mavlink_msg_to_send_buffer(buf, &converted);
+}
+
 void MAVLinkProtocol::receiveBytes(LinkInterface* link, QByteArray b)
 {
     // Since receiveBytes signals cross threads we can end up with signals in the queue
@@ -200,6 +229,12 @@ void MAVLinkProtocol::receiveBytes(LinkInterface* link, QByteArray b)
     SharedLinkInterfacePtr linkPtr = _linkMgr->sharedLinkInterfacePointerForLink(link, true);
     if (!linkPtr) {
         qCDebug(MAVLinkProtocolLog) << "receiveBytes: link gone!" << b.size() << " bytes arrived too late";
+        return;
+    }
+
+    // Forwarding is one way. Whatever the external system sends back is ignored, it must not be
+    // able to show up as a vehicle or to be taken for the vehicle's telemetry.
+    if (linkPtr == _linkMgr->mavlinkForwardingLink()) {
         return;
     }
 
@@ -261,14 +296,18 @@ void MAVLinkProtocol::receiveBytes(LinkInterface* link, QByteArray b)
 
             //-----------------------------------------------------------------
             // MAVLink forwarding
-            bool forwardingEnabled = _app->toolbox()->settingsManager()->appSettings()->forwardMavlink()->rawValue().toBool();
+            AppSettings* appSettings = _app->toolbox()->settingsManager()->appSettings();
+            bool forwardingEnabled = appSettings->forwardMavlink()->rawValue().toBool();
             if (forwardingEnabled) {
                 SharedLinkInterfacePtr forwardingLink = _linkMgr->mavlinkForwardingLink();
 
                 if (forwardingLink) {
                     uint8_t buf[MAVLINK_MAX_PACKET_LEN];
-                    int len = mavlink_msg_to_send_buffer(buf, &_message);
-                    forwardingLink->writeBytesThreadSafe((const char*)buf, len);
+                    int len = forwardingSendBuffer(buf, _message, appSettings->forwardMavlinkVersion()->rawValue().toInt());
+                    if (len > 0) {
+                        forwardingLink->writeBytesThreadSafe((const char*)buf, len);
+                        _linkMgr->mavlinkMessageForwarded();
+                    }
                 }
             }
 

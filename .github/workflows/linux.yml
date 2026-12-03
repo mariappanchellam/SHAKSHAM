@@ -1,4 +1,4 @@
-# Builds DhakshaGroundControl for 64-bit Linux desktops (Ubuntu 22.04 or newer),
+# Builds SakshamGroundControl for 64-bit Linux desktops (Ubuntu 22.04 or newer),
 # using upstream v4.2.x's Linux toolchain (Qt 5.15.2, qmake, system GStreamer).
 # The artifact is QGC's own installer tarball: Qt is bundled, GStreamer comes
 # from the system (the run summary lists the packages to install).
@@ -93,12 +93,12 @@ jobs:
         working-directory: ${{ runner.temp }}/build
         run: |
           ls -la package
-          mv package/QGroundControl.tar.bz2 package/DhakshaGroundControl-linux-x86_64.tar.bz2
+          mv package/QGroundControl.tar.bz2 package/SakshamGroundControl-linux-x86_64.tar.bz2
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          ### Run DhakshaGroundControl on Linux
+          ### Run SakshamGroundControl on Linux
           ```
           sudo apt install gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-gl
-          tar -xjf DhakshaGroundControl-linux-x86_64.tar.bz2
+          tar -xjf SakshamGroundControl-linux-x86_64.tar.bz2
           ./qgroundcontrol/qgroundcontrol-start.sh
           ```
           EOF
@@ -106,6 +106,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: DhakshaGroundControl-linux-x86_64-${{ github.sha }}
-          path: ${{ runner.temp }}/build/package/DhakshaGroundControl-linux-x86_64.tar.bz2
+          name: SakshamGroundControl-linux-x86_64-${{ github.sha }}
+          path: ${{ runner.temp }}/build/package/SakshamGroundControl-linux-x86_64.tar.bz2
           if-no-files-found: error

@@ -27,6 +27,7 @@ Rectangle {
     color:          qgcPal.window
     anchors.fill:   parent
 
+    property var  _appSettings:         QGroundControl.settingsManager.appSettings
     property real _labelWidth:          ScreenTools.defaultFontPixelWidth * 28
     property real _valueWidth:          ScreenTools.defaultFontPixelWidth * 24
     property int  _selectedCount:       0
@@ -157,31 +158,70 @@ Rectangle {
                     FactCheckBox {
                         id:         mavlinkForwardingChecked
                         text:       qsTr("Enable MAVLink forwarding")
-                        fact:       QGroundControl.settingsManager.appSettings.forwardMavlink
-                        visible:    QGroundControl.settingsManager.appSettings.forwardMavlink.visible
+                        fact:       _appSettings.forwardMavlink
+                        visible:    _appSettings.forwardMavlink.visible
                     }
 
                     Row {
                         spacing:    ScreenTools.defaultFontPixelWidth
+                        visible:    _appSettings.forwardMavlink.visible
                         QGCLabel {
                             width:              _labelWidth
-                            anchors.baseline:   mavlinkForwardingHostNameField.baseline
-                            visible:            QGroundControl.settingsManager.appSettings.forwardMavlinkHostName.visible
-                            text:               qsTr("Host name:")
+                            anchors.baseline:   mavlinkForwardingAddressField.baseline
+                            text:               qsTr("External system IP address:")
                         }
                         FactTextField {
-                            id:                     mavlinkForwardingHostNameField
-                            fact:                   QGroundControl.settingsManager.appSettings.forwardMavlinkHostName
+                            id:                     mavlinkForwardingAddressField
+                            fact:                   _appSettings.forwardMavlinkAddress
                             width:                  _valueWidth
-                            visible:                QGroundControl.settingsManager.appSettings.forwardMavlinkHostName.visible
-                            enabled:                QGroundControl.settingsManager.appSettings.forwardMavlink.rawValue
+                            enabled:                _appSettings.forwardMavlink.rawValue
                             anchors.verticalCenter: parent.verticalCenter
                         }
-
                     }
-                   QGCLabel {
-                        text:       qsTr("<i> Changing the host name requires restart of application. </i>")
-                        visible:    QGroundControl.settingsManager.appSettings.forwardMavlinkHostName.visible
+
+                    Row {
+                        spacing:    ScreenTools.defaultFontPixelWidth
+                        visible:    _appSettings.forwardMavlink.visible
+                        QGCLabel {
+                            width:              _labelWidth
+                            anchors.baseline:   mavlinkForwardingPortField.baseline
+                            text:               qsTr("External system UDP port:")
+                        }
+                        FactTextField {
+                            id:                     mavlinkForwardingPortField
+                            fact:                   _appSettings.forwardMavlinkPort
+                            width:                  _valueWidth
+                            enabled:                _appSettings.forwardMavlink.rawValue
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Row {
+                        spacing:    ScreenTools.defaultFontPixelWidth
+                        visible:    _appSettings.forwardMavlink.visible
+                        QGCLabel {
+                            width:              _labelWidth
+                            anchors.verticalCenter: parent.verticalCenter
+                            text:               qsTr("Forwarded MAVLink version:")
+                        }
+                        FactComboBox {
+                            id:                     mavlinkForwardingVersionCombo
+                            fact:                   _appSettings.forwardMavlinkVersion
+                            indexModel:             false
+                            width:                  _valueWidth
+                            enabled:                _appSettings.forwardMavlink.rawValue
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    QGCLabel {
+                        visible:    _appSettings.forwardMavlink.visible
+                        color:      !_appSettings.forwardMavlink.rawValue || QGroundControl.linkManager.mavlinkForwardingActive ? qgcPal.text : qgcPal.warningText
+                        text:       !_appSettings.forwardMavlink.rawValue ?
+                                        qsTr("Forwarding is off") :
+                                        (QGroundControl.linkManager.mavlinkForwardingActive ?
+                                             qsTr("Forwarding to %1:%2 - %3 messages sent").arg(_appSettings.forwardMavlinkAddress.rawValue).arg(_appSettings.forwardMavlinkPort.rawValue).arg(QGroundControl.linkManager.mavlinkForwardedCount) :
+                                             qsTr("Not forwarding - check the IP address and port"))
                     }
                 }
             }
