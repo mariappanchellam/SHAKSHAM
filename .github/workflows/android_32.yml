@@ -58,7 +58,7 @@ jobs:
         abi: [armeabi-v7a, x86_64]
     env:
       ANDROID_ABI: ${{ matrix.abi }}
-      ARTIFACT: DhakshaGroundControl-${{ matrix.abi }}.apk
+      ARTIFACT: SakshamGroundControl-${{ matrix.abi }}.apk
 
     steps:
       - name: Checkout repo
@@ -191,6 +191,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DhakshaGroundControl-${{ env.ANDROID_ABI }}-${{ github.sha }}
+          name: SakshamGroundControl-${{ env.ANDROID_ABI }}-${{ github.sha }}
           path: ${{ runner.temp }}/build/package/${{ env.ARTIFACT }}
           if-no-files-found: error

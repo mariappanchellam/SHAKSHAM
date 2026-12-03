@@ -57,10 +57,10 @@ WindowsBuild {
 # Branding
 #
 
-QGC_APP_NAME        = "DhakshaGroundControl"
+QGC_APP_NAME        = "SakshamGroundControl"
 QGC_ORG_NAME        = "Dhaksha"
 QGC_ORG_DOMAIN      = "com.dhaksha"
-QGC_APP_DESCRIPTION = "DhakshaGroundControl, based on the open source QGroundControl"
+QGC_APP_DESCRIPTION = "SakshamGroundControl, based on the open source QGroundControl"
 QGC_APP_COPYRIGHT   = "Copyright (C) 2019 QGroundControl Development Team. All rights reserved."
 
 WindowsBuild {
@@ -359,7 +359,7 @@ CustomBuild {
         RESOURCES += $$PWD/resources/InstrumentValueIcons/InstrumentValueIcons.qrc
     }
 } else {
-    DEFINES += QGC_APPLICATION_NAME=\"\\\"DhakshaGroundControl\\\"\"
+    DEFINES += QGC_APPLICATION_NAME=\"\\\"SakshamGroundControl\\\"\"
     DEFINES += QGC_ORG_NAME=\"\\\"Dhaksha\\\"\"
     DEFINES += QGC_ORG_DOMAIN=\"\\\"com.dhaksha\\\"\"
     RESOURCES += \
