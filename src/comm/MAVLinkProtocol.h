@@ -101,6 +101,12 @@ public slots:
     /// Checks for lost log files
     void checkForLostLogFiles(void);
 
+    /// Serializes a message for the MAVLink forwarding link.
+    ///     @param buf Buffer of at least MAVLINK_MAX_PACKET_LEN bytes
+    ///     @param version AppSettings::forwardMavlinkVersion - 0: as the message is, 1: MAVLink 1.0, 2: MAVLink 2.0
+    /// @return Number of bytes in buf, 0 if the message cannot be sent in the requested version
+    static int forwardingSendBuffer(uint8_t* buf, const mavlink_message_t& message, int version);
+
 protected:
     bool        m_enable_version_check;                         ///< Enable checking of version match of MAV and QGC
     uint8_t     lastIndex[256][256];                            ///< Store the last received sequence ID for each system/componenet pair

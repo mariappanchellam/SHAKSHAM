@@ -95,6 +95,11 @@ void LinkManager::setToolbox(QGCToolbox *toolbox)
     connect(&_portListTimer, &QTimer::timeout, this, &LinkManager::_updateAutoConnectLinks);
     _portListTimer.start(_autoconnectUpdateTimerMSecs); // timeout must be long enough to get past bootloader on second pass
 
+    // Changes to the forwarding settings are applied right away, no restart needed
+    AppSettings* appSettings = toolbox->settingsManager()->appSettings();
+    connect(appSettings->forwardMavlink(),          &Fact::rawValueChanged, this, &LinkManager::_mavlinkForwardingSettingsChanged);
+    connect(appSettings->forwardMavlinkAddress(),   &Fact::rawValueChanged, this, &LinkManager::_mavlinkForwardingSettingsChanged);
+    connect(appSettings->forwardMavlinkPort(),      &Fact::rawValueChanged, this, &LinkManager::_mavlinkForwardingSettingsChanged);
 }
 
 // This should only be used by Qml code
@@ -394,30 +399,74 @@ void LinkManager::_addUDPAutoConnectLink(void)
 
 void LinkManager::_addMAVLinkForwardingLink(void)
 {
-    if (_toolbox->settingsManager()->appSettings()->forwardMavlink()->rawValue().toBool()) {
-        bool foundMAVLinkForwardingLink = false;
+    AppSettings* appSettings = _toolbox->settingsManager()->appSettings();
 
-        for (int i=0; i<_rgLinks.count(); i++) {
-            SharedLinkConfigurationPtr linkConfig = _rgLinks[i]->linkConfiguration();
-            if (linkConfig->type() == LinkConfiguration::TypeUdp && linkConfig->name() == _mavlinkForwardingLinkName) {
-                foundMAVLinkForwardingLink = true;
-                // TODO: should we check if the host/port matches the mavlinkForwardHostName setting and update if it does not match?
-                break;
-            }
+    if (!appSettings->forwardMavlink()->rawValue().toBool() || mavlinkForwardingLink()) {
+        return;
+    }
+
+    qCDebug(LinkManagerLog) << "New MAVLink forwarding port added";
+
+    UDPConfiguration* udpConfig = new UDPConfiguration(_mavlinkForwardingLinkName);
+    udpConfig->setDynamic(true);
+
+    // Send from an ephemeral port. Sharing the UDP auto-connect listen port would let this
+    // socket take datagrams which are meant for the vehicle link.
+    udpConfig->setLocalPort(0);
+
+    QString hostName    = appSettings->forwardMavlinkAddress()->rawValue().toString().trimmed();
+    quint16 port        = static_cast<quint16>(appSettings->forwardMavlinkPort()->rawValue().toUInt());
+    if (!hostName.isEmpty() && port != 0) {
+        udpConfig->addHost(hostName, port);
+    }
+    // The link is created even without a usable target so that an unresolvable host name
+    // is not looked up again every time the auto-connect timer fires.
+    _mavlinkForwardingTargetValid = !udpConfig->targetHosts().isEmpty();
+
+    SharedLinkConfigurationPtr config = addConfiguration(udpConfig);
+    if (!createConnectedLink(config)) {
+        _removeConfiguration(udpConfig);
+    }
+}
+
+void LinkManager::_removeMAVLinkForwardingLink(void)
+{
+    SharedLinkInterfacePtr link = mavlinkForwardingLink();
+
+    if (link) {
+        SharedLinkConfigurationPtr config = link->linkConfiguration();
+        link->disconnect();     // _linkDisconnected takes it out of _rgLinks
+        if (_rgLinks.removeOne(link)) {
+            // The link never got as far as opening its socket, so it did not signal disconnected
+            link->_freeMavlinkChannel();
         }
+        _removeConfiguration(config.get());
+    }
+}
 
-        if (!foundMAVLinkForwardingLink) {
-            qCDebug(LinkManagerLog) << "New MAVLink forwarding port added";
+void LinkManager::_mavlinkForwardingSettingsChanged(void)
+{
+    // Drop the current link. If forwarding is still enabled it is created again with the new target.
+    _removeMAVLinkForwardingLink();
+    _mavlinkForwardedCount = 0;
+    if (!_connectionsSuspended && !qgcApp()->runningUnitTests()) {
+        _addMAVLinkForwardingLink();
+    }
+    _updateMAVLinkForwardingStatus();
+}
 
-            UDPConfiguration* udpConfig = new UDPConfiguration(_mavlinkForwardingLinkName);
-            udpConfig->setDynamic(true);
+void LinkManager::_updateMAVLinkForwardingStatus(void)
+{
+    SharedLinkInterfacePtr link = mavlinkForwardingLink();
+    bool active = link && link->isConnected() && _mavlinkForwardingTargetValid;
 
-            QString hostName = _toolbox->settingsManager()->appSettings()->forwardMavlinkHostName()->rawValue().toString();
-            udpConfig->addHost(hostName);
-
-            SharedLinkConfigurationPtr config = addConfiguration(udpConfig);
-            createConnectedLink(config);
-        }
+    if (active != _mavlinkForwardingActive) {
+        _mavlinkForwardingActive = active;
+        emit mavlinkForwardingActiveChanged();
+    }
+    if (_mavlinkForwardedCount != _mavlinkForwardedCountReported) {
+        _mavlinkForwardedCountReported = _mavlinkForwardedCount;
+        emit mavlinkForwardedCountChanged();
     }
 }
 
@@ -499,6 +548,7 @@ void LinkManager::_updateAutoConnectLinks(void)
 
     _addUDPAutoConnectLink();
     _addMAVLinkForwardingLink();
+    _updateMAVLinkForwardingStatus();
     _addZeroConfAutoConnectLink();
 
 #ifndef __mobile__

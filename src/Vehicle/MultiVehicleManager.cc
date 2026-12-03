@@ -375,6 +375,12 @@ void MultiVehicleManager::_sendGCSHeartbeat(void)
 {
     LinkManager*                    linkManager = qgcApp()->toolbox()->linkManager();
     QList<SharedLinkInterfacePtr>   sharedLinks = linkManager->links();
+    SharedLinkInterfacePtr          forwardingLink = linkManager->mavlinkForwardingLink();
+    int                             forwardingVersion = qgcApp()->toolbox()->settingsManager()->appSettings()->forwardMavlinkVersion()->rawValue().toInt();
+    if (forwardingVersion != 1 && forwardingVersion != 2) {
+        // "Same as vehicle": the forwarding link never receives, so its channel does not follow the vehicle by itself
+        forwardingVersion = _mavlinkProtocol->getCurrentVersion() >= 200 ? 2 : 1;
+    }
 
     // Send a heartbeat out on each link
     for (int i=0; i<sharedLinks.count(); i++) {
@@ -393,7 +399,10 @@ void MultiVehicleManager::_sendGCSHeartbeat(void)
                                             MAV_STATE_ACTIVE);       // MAV_STATE
 
             uint8_t buffer[MAVLINK_MAX_PACKET_LEN];
-            int len = mavlink_msg_to_send_buffer(buffer, &message);
+            // The external system gets the heartbeat in the MAVLink version selected for forwarding
+            int len = sharedLinks[i] == forwardingLink ?
+                        MAVLinkProtocol::forwardingSendBuffer(buffer, message, forwardingVersion) :
+                        mavlink_msg_to_send_buffer(buffer, &message);
             link->writeBytesThreadSafe((const char*)buffer, len);
         }
     }
