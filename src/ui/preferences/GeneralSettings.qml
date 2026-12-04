@@ -39,7 +39,11 @@ Rectangle {
     property Fact _virtualJoystickAutoCenterThrottle:   QGroundControl.settingsManager.appSettings.virtualJoystickAutoCenterThrottle
 
     property real   _labelWidth:                ScreenTools.defaultFontPixelWidth * 20
-    property real   _comboFieldWidth:           ScreenTools.defaultFontPixelWidth * 30
+    // Fields shrink on a narrow screen so that a label and its field always fit side by side
+    property real   _comboFieldWidth:           Math.min(ScreenTools.defaultFontPixelWidth * 30,
+                                                         Math.max(ScreenTools.defaultFontPixelWidth * 12, (_root.width - _labelWidth - _margins * 6) / 1.6))
+    // DhakshaGroundControl: the fast camera player is chosen (Android)
+    readonly property bool _fastPlayer: DhakshaCameraManager.nativeVideo && DhakshaCameraManager.nativeVideoSupported
     property real   _valueFieldWidth:           ScreenTools.defaultFontPixelWidth * 10
     property string _mapProvider:               QGroundControl.settingsManager.flightMapSettings.mapProvider.value
     property string _mapType:                   QGroundControl.settingsManager.flightMapSettings.mapType.value
@@ -69,19 +73,23 @@ Rectangle {
             clip:               true
             anchors.fill:       parent
             contentHeight:      outerItem.height
-            contentWidth:       outerItem.width
+            // The page moves up and down only: everything is laid out inside the width of the screen
+            contentWidth:       width
+            flickableDirection: Flickable.VerticalFlick
 
             Item {
                 id:     outerItem
-                width:  Math.max(_root.width, settingsColumn.width)
+                width:  _root.width
                 height: settingsColumn.height
 
                 ColumnLayout {
                     id:                         settingsColumn
-                    anchors.horizontalCenter:   parent.horizontalCenter
+                    anchors.left:               parent.left
+                    anchors.right:              parent.right
 
                     QGCLabel {
                         id:         flyViewSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Fly View")
                         visible:    QGroundControl.settingsManager.flyViewSettings.visible
                     }
@@ -96,7 +104,7 @@ Rectangle {
                             id:                         flyViewCol
                             anchors.margins:            _margins
                             anchors.top:                parent.top
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             spacing:                    _margins
 
                             FactCheckBox {
@@ -188,7 +196,7 @@ Rectangle {
                                 QGCLabel {
                                     text:               qsTr("Guided Command Settings")
                                     Layout.columnSpan:  2
-                                    Layout.alignment:   Qt.AlignHCenter
+                                    Layout.alignment:   Qt.AlignLeft
                                 }
 
                                 QGCLabel {
@@ -233,7 +241,7 @@ Rectangle {
                                 QGCLabel {
                                     text:               qsTr("Video Settings")
                                     Layout.columnSpan:  2
-                                    Layout.alignment:   Qt.AlignHCenter
+                                    Layout.alignment:   Qt.AlignLeft
                                 }
 
                                 QGCLabel {
@@ -355,6 +363,7 @@ Rectangle {
                     Item { width: 1; height: _margins }
                     QGCLabel {
                         id:         gimbalCameraSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Gimbal Camera")
                     }
                     Rectangle {
@@ -367,7 +376,7 @@ Rectangle {
                             id:                         gimbalCameraGrid
                             anchors.margins:            _margins
                             anchors.top:                parent.top
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             columns:                    2
                             rowSpacing:                 _margins
                             columnSpacing:              _margins
@@ -375,9 +384,10 @@ Rectangle {
                             QGCLabel { text: qsTr("Camera Vendor") }
                             QGCComboBox {
                                 Layout.preferredWidth:  _comboFieldWidth
-                                model:                  DhakshaCameraManager.vendorNames
-                                currentIndex:           DhakshaCameraManager.vendor
-                                onActivated:            DhakshaCameraManager.vendor = index
+                                // The fleet's two cameras: Skydroid (vendor 1) and SIYI ZR10 (vendor 2)
+                                model:                  [ "Skydroid", "ZR10" ]
+                                currentIndex:           DhakshaCameraManager.vendor - 1
+                                onActivated:            DhakshaCameraManager.vendor = index + 1
                             }
 
                             QGCLabel { text: qsTr("Camera IP") }
@@ -396,28 +406,88 @@ Rectangle {
                                 onEditingFinished:      DhakshaCameraManager.rtspUrl = text
                             }
 
-                            QGCLabel { text: qsTr("Stream to Server") }
-                            QGCCheckBox {
-                                text:       qsTr("Send camera video to a remote RTMP server")
-                                checked:    DhakshaCameraManager.streamForwardEnabled
-                                onClicked:  DhakshaCameraManager.streamForwardEnabled = checked
+                            QGCLabel {
+                                text:       qsTr("Gimbal Command")
+                                visible:    DhakshaCameraManager.vendor === 1
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth
+                                visible:                DhakshaCameraManager.vendor === 1
+                                model:                  [ qsTr("YPR (other Topotek cameras)"), qsTr("GSY / GSP (Skydroid C10 / C14)") ]
+                                currentIndex:           DhakshaCameraManager.skydroidGimbalStyle
+                                onActivated:            DhakshaCameraManager.skydroidGimbalStyle = index
                             }
 
-                            QGCLabel { text: qsTr("Server URL") }
+                            QGCLabel {
+                                text:       qsTr("Night Palette")
+                                visible:    DhakshaCameraManager.vendor === 1
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth
+                                visible:                DhakshaCameraManager.vendor === 1
+                                model:                  DhakshaCameraManager.thermalPaletteNames
+                                currentIndex:           DhakshaCameraManager.thermalPalette
+                                onActivated:            DhakshaCameraManager.thermalPalette = index
+                            }
+
+                            QGCLabel {
+                                text:       qsTr("Video Player")
+                                visible:    DhakshaCameraManager.nativeVideoSupported
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth * 1.6
+                                visible:                DhakshaCameraManager.nativeVideoSupported
+                                model:                  [ qsTr("Fast (hardware decoder straight to screen)"), qsTr("Standard (QGroundControl)") ]
+                                currentIndex:           DhakshaCameraManager.nativeVideo ? 0 : 1
+                                onActivated:            DhakshaCameraManager.nativeVideo = (index === 0)
+                            }
+
+                            // The fast player keeps no buffer; only how it receives the video can be chosen
+                            QGCLabel {
+                                text:       qsTr("Video Transport")
+                                visible:    _fastPlayer
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth * 1.6
+                                visible:                _fastPlayer
+                                model:                  [ qsTr("TCP (recommended, nothing lost)"), qsTr("UDP") ]
+                                currentIndex:           DhakshaCameraManager.nativeTransport
+                                onActivated:            DhakshaCameraManager.nativeTransport = index
+                            }
+
+                            // Fewer pictures a second means less work for the screen, so less heat
+                            QGCLabel {
+                                text:       qsTr("Picture Rate")
+                                visible:    _fastPlayer
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth * 1.6
+                                visible:                _fastPlayer
+                                model:                  [ qsTr("Full (every picture from the camera)"), qsTr("20 a second (less heat)"), qsTr("15 a second (least heat)") ]
+                                property var rates:     [ 0, 20, 15 ]
+                                currentIndex:           Math.max(0, rates.indexOf(DhakshaCameraManager.nativeMaxFps))
+                                onActivated:            DhakshaCameraManager.nativeMaxFps = rates[index]
+                            }
+
+                            QGCLabel {
+                                text:       qsTr("Video")
+                                visible:    !_fastPlayer
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth * 1.6
+                                visible:                !_fastPlayer
+                                model:                  [ qsTr("Low delay (UDP, 17 ms buffer)"), qsTr("Smooth (UDP, 150 ms buffer)"), qsTr("Reliable (TCP)") ]
+                                currentIndex:           DhakshaCameraManager.videoMode
+                                onActivated:            DhakshaCameraManager.videoMode = index
+                            }
+
+                            QGCLabel { text: qsTr("Night RTSP URL") }
                             QGCTextField {
                                 Layout.preferredWidth:  _comboFieldWidth * 1.6
-                                text:                   DhakshaCameraManager.streamForwardUrl
-                                placeholderText:        "rtmp://server:1935/live/drone1"
-                                enabled:                DhakshaCameraManager.streamForwardEnabled
-                                onEditingFinished:      DhakshaCameraManager.streamForwardUrl = text
-                            }
-
-                            QGCLabel { text: qsTr("Server Status") }
-                            QGCLabel {
-                                text: !DhakshaCameraManager.streamForwardEnabled ? qsTr("Off")
-                                    : QGroundControl.videoManager.streamForwardStatus !== "" ? QGroundControl.videoManager.streamForwardStatus
-                                    : qsTr("Press Apply to start")
-                                color: QGroundControl.videoManager.streamForwardActive ? "lime" : qgcPal.text
+                                text:                   DhakshaCameraManager.nightRtspUrl
+                                placeholderText:        qsTr("Thermal camera, if any")
+                                enabled:                DhakshaCameraManager.vendor !== 0
+                                onEditingFinished:      DhakshaCameraManager.nightRtspUrl = text
                             }
 
                             QGCLabel {
@@ -429,6 +499,35 @@ Rectangle {
                                     : !_camera.controlSupported ? qsTr("%1: video stream only").arg(_camera.vendorName)
                                     : _camera.connected ? qsTr("%1: connected").arg(_camera.vendorName)
                                     : qsTr("%1: no reply from camera").arg(_camera.vendorName)
+                            }
+
+                            QGCLabel {
+                                text:       qsTr("Received Video")
+                                visible:    DhakshaCameraManager.nativeVideoActive
+                            }
+                            QGCLabel {
+                                visible:    DhakshaCameraManager.nativeVideoActive
+                                text:       DhakshaCameraManager.nativeVideoStatus
+                            }
+
+                            QGCLabel { text: qsTr("Flight Log") }
+                            QGCLabel {
+                                Layout.maximumWidth:    _comboFieldWidth * 1.6
+                                wrapMode:               Text.WrapAnywhere
+                                text:                   DhakshaCameraManager.flightLogPath !== "" ? DhakshaCameraManager.flightLogPath : qsTr("Not available")
+                            }
+
+                            // How the previous run ended, when it did not end cleanly: a photo of this is a fault report
+                            QGCLabel {
+                                text:       qsTr("Last Run")
+                                visible:    DhakshaCameraManager.lastRunReport !== ""
+                            }
+                            QGCLabel {
+                                Layout.maximumWidth:    _comboFieldWidth * 1.6
+                                wrapMode:               Text.WrapAnywhere
+                                font.pointSize:         ScreenTools.smallFontPointSize
+                                visible:                DhakshaCameraManager.lastRunReport !== ""
+                                text:                   DhakshaCameraManager.lastRunReport
                             }
 
                             QGCButton {
@@ -447,6 +546,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: planViewSectionLabel.visible }
                     QGCLabel {
                         id:         planViewSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Plan View")
                         visible:    _planViewSettings.visible
                     }
@@ -461,7 +561,7 @@ Rectangle {
                             id:                         planViewCol
                             anchors.margins:            _margins
                             anchors.top:                parent.top
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             spacing:                    _margins
 
                             GridLayout {
@@ -498,6 +598,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: unitsSectionLabel.visible }
                     QGCLabel {
                         id:         unitsSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Units")
                         visible:    QGroundControl.settingsManager.unitsSettings.visible
                     }
@@ -511,9 +612,10 @@ Rectangle {
                         GridLayout {
                             id:                         unitsGrid
                             anchors.topMargin:          _margins
+                            anchors.leftMargin:         _margins
                             anchors.top:                parent.top
                             Layout.fillWidth:           false
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             flow:                       GridLayout.TopToBottom
                             rows:                       5
 
@@ -535,6 +637,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: miscSectionLabel.visible }
                     QGCLabel {
                         id:         miscSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Miscellaneous")
                         visible:    QGroundControl.settingsManager.appSettings.visible
                     }
@@ -555,7 +658,7 @@ Rectangle {
 
                             GridLayout {
                                 id:                         comboGrid
-                                anchors.horizontalCenter:   parent.horizontalCenter
+                                anchors.left:               parent.left
                                 columns:                    2
 
                                 QGCLabel {
@@ -691,7 +794,7 @@ Rectangle {
 
                             ColumnLayout {
                                 id:                         miscCol
-                                anchors.horizontalCenter:   parent.horizontalCenter
+                                anchors.left:               parent.left
                                 spacing:                    _margins
 
                                 FactCheckBox {
@@ -776,6 +879,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: telemetryLogSectionLabel.visible }
                     QGCLabel {
                         id:         telemetryLogSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Telemetry Logs from Vehicle")
                         visible:    telemetryRect.visible
                     }
@@ -790,7 +894,7 @@ Rectangle {
                             id:                         loggingCol
                             anchors.margins:            _margins
                             anchors.top:                parent.top
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             spacing:                    _margins
                             FactCheckBox {
                                 id:         promptSaveLog
@@ -822,6 +926,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: autoConnectSectionLabel.visible }
                     QGCLabel {
                         id:         autoConnectSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("AutoConnect to the following devices")
                         visible:    QGroundControl.settingsManager.autoConnectSettings.visible
                     }
@@ -839,7 +944,8 @@ Rectangle {
                             anchors.top:        parent.top
                             spacing:            _margins
 
-                            RowLayout {
+                            // One device per line, so the list never grows wider than the screen
+                            ColumnLayout {
                                 spacing: _margins
 
                                 Repeater {
@@ -865,7 +971,7 @@ Rectangle {
 
                             GridLayout {
                                 Layout.fillWidth:   false
-                                Layout.alignment:   Qt.AlignHCenter
+                                Layout.alignment:   Qt.AlignLeft
                                 columns:            2
                                 visible:            !ScreenTools.isMobile
                                                     && QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.visible
@@ -938,6 +1044,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: rtkSectionLabel.visible }
                     QGCLabel {
                         id:         rtkSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("RTK GPS")
                         visible:    QGroundControl.settingsManager.rtkSettings.visible
                     }
@@ -951,9 +1058,10 @@ Rectangle {
                         GridLayout {
                             id:                         rtkGrid
                             anchors.topMargin:          _margins
+                            anchors.leftMargin:         _margins
                             anchors.top:                parent.top
                             Layout.fillWidth:           true
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             columns:                    3
 
                             property var  rtkSettings:      QGroundControl.settingsManager.rtkSettings
@@ -1072,6 +1180,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: adsbSectionLabel.visible }
                     QGCLabel {
                         id:         adsbSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("ADSB Server")
                         visible:    QGroundControl.settingsManager.adsbVehicleManagerSettings.visible
                     }
@@ -1096,9 +1205,10 @@ Rectangle {
                         GridLayout {
                             id:                         adsbGrid
                             anchors.topMargin:          _margins
+                            anchors.leftMargin:         _margins
                             anchors.top:                warningLabel.bottom
                             Layout.fillWidth:           true
-                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.left:               parent.left
                             columns:                    2
 
                             property var  adsbSettings:    QGroundControl.settingsManager.adsbVehicleManagerSettings
@@ -1135,6 +1245,7 @@ Rectangle {
                     Item { width: 1; height: _margins; visible: brandImageSectionLabel.visible }
                     QGCLabel {
                         id:         brandImageSectionLabel
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
                         text:       qsTr("Brand Image")
                         visible:    QGroundControl.settingsManager.brandImageSettings.visible && !ScreenTools.isMobile
                     }
@@ -1199,7 +1310,7 @@ Rectangle {
                             QGCButton {
                                 text:               qsTr("Reset Default Brand Image")
                                 Layout.columnSpan:  3
-                                Layout.alignment:   Qt.AlignHCenter
+                                Layout.alignment:   Qt.AlignLeft
                                 onClicked:  {
                                     _userBrandImageIndoor.rawValue = ""
                                     _userBrandImageOutdoor.rawValue = ""
@@ -1211,11 +1322,11 @@ Rectangle {
                     Item { width: 1; height: _margins }
                     QGCLabel {
                         text:               qsTr("%1 Version").arg(QGroundControl.appName)
-                        Layout.alignment:   Qt.AlignHCenter
+                        Layout.alignment:   Qt.AlignLeft
                     }
                     QGCLabel {
                         text:               QGroundControl.qgcVersion
-                        Layout.alignment:   Qt.AlignHCenter
+                        Layout.alignment:   Qt.AlignLeft
                     }
                 } // settingsColumn
             }
