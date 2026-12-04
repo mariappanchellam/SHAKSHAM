@@ -16,6 +16,7 @@
 #include "QGCApplication.h"
 #include "SettingsManager.h"
 #include "AppSettings.h"
+#include "DhakshaFlightLog.h"
 
 #include <QStringListModel>
 #include <QtConcurrent>
@@ -33,6 +34,12 @@ static void msgHandler(QtMsgType type, const QMessageLogContext &context, const 
     // Avoid recursion
     if (!QString(context.category).startsWith("qt.quick")) {
         debug_model->log(output);
+    }
+
+    // DhakshaGroundControl: warnings and information from everywhere, and the debug lines of the Dhaksha camera
+    // code when enabled, go to the flight log for analysing field problems
+    if ((type != QtDebugMsg) || QByteArray(context.category).startsWith("Dhaksha")) {
+        DhakshaFlightLog::write(QStringLiteral("[%1] %2: %3").arg(symbols[type]).arg(QString::fromLatin1(context.category), msg));
     }
 
     if (old_handler != nullptr) {
@@ -90,6 +97,11 @@ void AppLogModel::log(const QString message)
 
 void AppLogModel::threadsafeLog(const QString message)
 {
+    // Only the newest lines are kept. Without a limit, a fault that repeats many times a second (a camera
+    // that cannot be reached) filled the device's memory within minutes and the app was closed by Android.
+    if (rowCount() >= kMaxLines) {
+        removeRows(0, kTrimLines);
+    }
     const int line = rowCount();
     insertRows(line, 1);
     setData(index(line), message, Qt::DisplayRole);

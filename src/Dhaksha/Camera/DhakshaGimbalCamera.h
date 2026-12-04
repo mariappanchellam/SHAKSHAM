@@ -29,14 +29,28 @@ public:
     Q_PROPERTY(bool     connected           READ connected          NOTIFY connectedChanged)
     Q_PROPERTY(bool     recording           READ recording          NOTIFY recordingChanged)
     Q_PROPERTY(QStringList commandLog       READ commandLog         NOTIFY commandLogChanged)  ///< Newest first; lets the operator verify commands without the camera
+    Q_PROPERTY(bool     rangefinderSupported READ rangefinderSupported CONSTANT)   ///< Laser rangefinder (e.g. Skydroid C13)
+    Q_PROPERTY(bool     thermalPaletteSupported READ thermalPaletteSupported CONSTANT) ///< Night (thermal) camera colour palettes
+    Q_PROPERTY(QString  distanceText        READ distanceText       NOTIFY distanceTextChanged) ///< Last laser range, e.g. "123.4 m"; empty before the first
+    Q_PROPERTY(bool     rangingActive       READ rangingActive      NOTIFY rangingActiveChanged)    ///< Continuous laser ranging on
+    Q_PROPERTY(QString  sdCardStatus        READ sdCardStatus       NOTIFY sdCardStatusChanged)     ///< "" unknown, "ok", "none" (missing or error), "full"
+    Q_PROPERTY(qreal    screenZoom          READ screenZoom         NOTIFY screenZoomChanged)       ///< Extra magnification of the video on screen beyond the camera's own zoom
 
     QString vendorName  () const { return _vendorName; }
     QString rtspUrl     () const { return _rtspUrl; }
     bool    connected   () const { return _connected; }
     bool    recording   () const { return _recording; }
     QStringList commandLog() const { return _commandLog; }
+    QString distanceText() const { return _distanceText; }
+    bool    rangingActive() const { return _rangingActive; }
+    QString sdCardStatus() const { return _sdCardStatus; }
+    qreal   screenZoom  () const { return _screenZoom; }
+    /// Why photos and recordings cannot be saved, or empty when the card is fine or unknown
+    QString sdCardProblem() const;
 
     virtual bool controlSupported() const { return false; }
+    virtual bool rangefinderSupported() const { return false; }
+    virtual bool thermalPaletteSupported() const { return false; }
 
     Q_INVOKABLE void clearCommandLog();
 
@@ -48,6 +62,12 @@ public:
     Q_INVOKABLE virtual void toggleDayNight     () {}
     /// 0 = main only, 1 = main + sub, 2 = sub + main, 3 = sub only
     Q_INVOKABLE virtual void setPipMode         (int /*mode*/) {}
+    /// One laser range measurement; the answer arrives in distanceText
+    Q_INVOKABLE virtual void measureDistance    () {}
+    /// Continuous laser ranging on / off; the distance keeps updating in distanceText
+    Q_INVOKABLE virtual void toggleRanging      () {}
+    /// Night (thermal) camera colour palette, an index into DhakshaCameraManager::thermalPaletteNames
+    Q_INVOKABLE virtual void setThermalPalette  (int /*palette*/) {}
 
     // Lens
     Q_INVOKABLE virtual void zoomIn             () {}
@@ -65,16 +85,27 @@ public:
     Q_INVOKABLE virtual void gimbalCenter       () {}
     Q_INVOKABLE virtual void gimbalLock         () {}   ///< Hold earth-frame heading
     Q_INVOKABLE virtual void gimbalFollow       () {}   ///< Follow vehicle heading
+    Q_INVOKABLE virtual void gimbalDown         () {}   ///< Point straight down (tilt -90)
 
 signals:
     void connectedChanged   ();
     void recordingChanged   ();
     void commandLogChanged  ();
+    void distanceTextChanged();
+    void rangingActiveChanged();
+    void sdCardStatusChanged();
+    void screenZoomChanged  ();
+    /// A short message for the operator, e.g. that recording did not start
+    void notice(const QString& text);
 
 protected:
     void _setConnected(bool connected);
     void _setRecording(bool recording);
     void _logCommand(const QString& entry);
+    void _setDistanceText(const QString& text);
+    void _setRangingActive(bool active);
+    void _setSdCardStatus(const QString& status);
+    void _setScreenZoom(qreal zoom);
 
 private:
     QString _vendorName;
@@ -82,6 +113,10 @@ private:
     bool    _connected = false;
     bool    _recording = false;
     QStringList _commandLog;
+    QString _distanceText;
+    bool    _rangingActive = false;
+    QString _sdCardStatus;
+    qreal   _screenZoom = 1.0;
 
     static constexpr int kMaxLogEntries = 50;
 };

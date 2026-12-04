@@ -88,6 +88,8 @@
 #include "FactValueSliderListModel.h"
 #include "ShapeFileHelper.h"
 #include "DhakshaCameraManager.h"
+#include "DhakshaFlightLog.h"
+#include "DhakshaVideoItem.h"
 #include "QGCFileDownload.h"
 #include "FirmwareImage.h"
 #include "MavlinkConsoleController.h"
@@ -431,6 +433,7 @@ void QGCApplication::_shutdown()
     delete _qmlAppEngine;
     delete _toolbox;
     delete _gpsRtkFactGroup;
+    DhakshaFlightLog::finish();
 }
 
 QGCApplication::~QGCApplication()
@@ -535,6 +538,7 @@ void QGCApplication::_initCommon()
     qmlRegisterSingletonType<ShapeFileHelper>           ("MAVLink",                                 1, 0, "MAVLink",                mavlinkSingletonFactory);
     qmlRegisterSingletonType<DhakshaCameraManager>      ("QGroundControl.DhakshaCamera",            1, 0, "DhakshaCameraManager",   DhakshaCameraManager::qmlSingletonFactory);
     qmlRegisterUncreatableType<DhakshaGimbalCamera>     ("QGroundControl.DhakshaCamera",            1, 0, "DhakshaGimbalCamera",    kRefOnly);
+    qmlRegisterType<DhakshaVideoItem>                   ("QGroundControl.DhakshaCamera",            1, 0, "DhakshaVideoItem");
 
     // Although this should really be in _initForNormalAppBoot putting it here allowws us to create unit tests which pop up more easily
     if(QFontDatabase::addApplicationFont(":/fonts/opensans") < 0) {
@@ -549,8 +553,19 @@ bool QGCApplication::_initForNormalAppBoot()
 {
     QSettings settings;
 
+    // Flight log for analysing field problems: in the app's Logs folder, kept even if the app crashes
+    DhakshaFlightLog::start(toolbox()->settingsManager()->appSettings()->logSavePath(), applicationVersion());
+
     // Load the configured gimbal camera and point the video stream at its RTSP URL before the UI starts
     DhakshaCameraManager::instance()->start();
+
+    // After a crash, the report is shown once the boot animation is over
+    const QString previousRun = DhakshaFlightLog::previousRunReport();
+    if (previousRun.contains(QStringLiteral("=== CRASH"))) {
+        QTimer::singleShot(9000, this, [this, previousRun]() {
+            showAppMessage(previousRun, tr("The last run crashed. Nothing was sent: please share a photo of this with the developer"));
+        });
+    }
 
     _qmlAppEngine = toolbox()->corePlugin()->createQmlApplicationEngine(this);
     toolbox()->corePlugin()->createRootWindow(_qmlAppEngine);

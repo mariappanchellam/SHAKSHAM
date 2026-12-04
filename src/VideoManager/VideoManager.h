@@ -55,8 +55,6 @@ public:
     Q_PROPERTY(bool             decoding                READ    decoding                                    NOTIFY decodingChanged)
     Q_PROPERTY(bool             recording               READ    recording                                   NOTIFY recordingChanged)
     Q_PROPERTY(QSize            videoSize               READ    videoSize                                   NOTIFY videoSizeChanged)
-    Q_PROPERTY(bool             streamForwardActive     READ    streamForwardActive                         NOTIFY streamForwardStatusChanged)
-    Q_PROPERTY(QString          streamForwardStatus     READ    streamForwardStatus                         NOTIFY streamForwardStatusChanged)
 
     virtual bool        hasVideo            ();
     virtual bool        isGStreamer         ();
@@ -113,10 +111,13 @@ public:
 
     Q_INVOKABLE void grabImage(const QString& imageFile = QString());
 
-    /// Forwards the main camera video to a remote server (rtmp://...); empty stops forwarding
-    Q_INVOKABLE void setStreamForwardUrl(const QString& url);
-    bool    streamForwardActive () const { return _streamForwardActive; }
-    QString streamForwardStatus () const { return _streamForwardStatus; }
+    /// DhakshaGroundControl: RTSP address shown in the picture-in-picture box (the camera not on the main
+    /// screen), played by the second receiver; empty stops it. Used when no MAVLink camera gives a thermal stream.
+    void setSecondaryRtspUrl(const QString& url);
+
+    /// DhakshaGroundControl: the main camera is played by the fast player (DhakshaVideoItem), so QGC's own
+    /// receiver leaves it alone; the video settings stay as they are
+    void setMainVideoExternal(bool external);
 
 signals:
     void hasVideoChanged            ();
@@ -133,7 +134,6 @@ signals:
     void recordingChanged           ();
     void recordingStarted           ();
     void videoSizeChanged           ();
-    void streamForwardStatusChanged ();
 
 protected slots:
     void _videoSourceChanged        ();
@@ -145,7 +145,6 @@ protected slots:
     void _setActiveVehicle          (Vehicle* vehicle);
     void _aspectRatioChanged        ();
     void _communicationLostChanged  (bool communicationLost);
-    void _sendStreamTelemetry       ();
 
 protected:
     friend class FinishVideoInitialization;
@@ -157,6 +156,7 @@ protected:
     void _restartAllVideos          ();
     void _restartVideo              (unsigned id);
     void _startReceiver             (unsigned id);
+    void _startReceiverLater        (unsigned id);
     void _stopReceiver              (unsigned id);
 
 protected:
@@ -167,12 +167,16 @@ protected:
     VideoReceiver*          _videoReceiver[2]       = { nullptr, nullptr };
     void*                   _videoSink[2]           = { nullptr, nullptr };
     QString                 _videoUri[2];
+    QString                 _secondaryRtspUrl;
+    bool                    _mainVideoExternal = false;
     // FIXME: AV: _videoStarted seems to be access from 3 different threads, from time to time
     // 1) Video Receiver thread
     // 2) Video Manager/main app thread
     // 3) Qt rendering thread (during video sink creation process which should happen in this thread)
     // It works for now but...
     bool                    _videoStarted[2]        = { false, false };
+    QTimer*                 _restartTimer[2]        = { nullptr, nullptr };
+    static constexpr int    kRestartDelayMs         = 2000;
     bool                    _lowLatencyStreaming[2] = { false, false };
     QAtomicInteger<bool>    _streaming              = false;
     QAtomicInteger<bool>    _decoding               = false;
@@ -181,9 +185,6 @@ protected:
     VideoSettings*          _videoSettings          = nullptr;
     QString                 _videoSourceID;
     bool                    _fullScreen             = false;
-    bool                    _streamForwardActive    = false;
-    QTimer                  _streamTelemetryTimer;
-    QString                 _streamForwardStatus;
     Vehicle*                _activeVehicle          = nullptr;
 };
 

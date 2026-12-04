@@ -12,9 +12,6 @@
 #include <QQmlEngine>
 #include <QSettings>
 #include <QUrl>
-#include <QGeoCoordinate>
-#include <QJsonObject>
-#include <QDateTime>
 #include <QDir>
 #include <QQuickWindow>
 
@@ -108,9 +105,6 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
    MultiVehicleManager *pVehicleMgr = qgcApp()->toolbox()->multiVehicleManager();
    connect(pVehicleMgr, &MultiVehicleManager::activeVehicleChanged, this, &VideoManager::_setActiveVehicle);
 
-   _streamTelemetryTimer.setInterval(100);
-   connect(&_streamTelemetryTimer, &QTimer::timeout, this, &VideoManager::_sendStreamTelemetry);
-
 #if defined(QGC_GST_STREAMING)
     GStreamer::blacklist(static_cast<VideoSettings::VideoDecoderOptions>(_videoSettings->forceVideoDecoder()->rawValue().toInt()));
 #ifndef QGC_DISABLE_UVC
@@ -143,13 +137,13 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
         } else if (status == VideoReceiver::STATUS_INVALID_STATE) {
             // Already running
         } else {
-            _restartVideo(0);
+            _startReceiverLater(0);
         }
     });
 
     connect(_videoReceiver[0], &VideoReceiver::onStopComplete, this, [this](VideoReceiver::STATUS) {
         _videoStarted[0] = false;
-        _startReceiver(0);
+        _startReceiverLater(0);
     });
 
     connect(_videoReceiver[0], &VideoReceiver::decodingChanged, this, [this](bool active){
@@ -174,12 +168,6 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
         emit videoSizeChanged();
     });
 
-    connect(_videoReceiver[0], &VideoReceiver::streamForwardStatusChanged, this, [this](bool active, const QString& message){
-        _streamForwardActive = active;
-        _streamForwardStatus = message;
-        emit streamForwardStatusChanged();
-    });
-
     //connect(_videoReceiver, &VideoReceiver::onTakeScreenshotComplete, this, [this](VideoReceiver::STATUS status){
     //    if (status == VideoReceiver::STATUS_OK) {
     //    }
@@ -199,13 +187,13 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
             } else if (status == VideoReceiver::STATUS_INVALID_STATE) {
                 // Already running
             } else {
-                _restartVideo(1);
+                _startReceiverLater(1);
             }
         });
 
         connect(_videoReceiver[1], &VideoReceiver::onStopComplete, this, [this](VideoReceiver::STATUS) {
             _videoStarted[1] = false;
-            _startReceiver(1);
+            _startReceiverLater(1);
         });
     }
 #endif
@@ -604,7 +592,11 @@ VideoManager::_initVideo()
         qCDebug(VideoManagerLog) << "video receiver disabled";
     }
 
-    widget = root->findChild<QQuickItem*>("thermalVideo");
+    // DhakshaGroundControl: the picture-in-picture camera box, else QGC's thermal overlay
+    widget = root->findChild<QQuickItem*>("dhakshaPipVideo");
+    if (widget == nullptr) {
+        widget = root->findChild<QQuickItem*>("thermalVideo");
+    }
 
     if (widget != nullptr && _videoReceiver[1] != nullptr) {
         _videoSink[1] = qgcApp()->toolbox()->corePlugin()->createVideoSink(this, widget);
@@ -633,6 +625,10 @@ VideoManager::_updateSettings(unsigned id)
     bool settingsChanged = _lowLatencyStreaming[id] != lowLatencyStreaming;
 
     _lowLatencyStreaming[id] = lowLatencyStreaming;
+
+    if ((id == 0) && _mainVideoExternal) {
+        return _updateVideoUri(0, QString()) || settingsChanged;
+    }
 
     //-- Auto discovery
 
@@ -699,6 +695,10 @@ VideoManager::_updateSettings(unsigned id)
             return settingsChanged;
         }
     }
+    if (id == 1) {
+        // DhakshaGroundControl: the second camera for the picture-in-picture box
+        return _updateVideoUri(1, _secondaryRtspUrl) || settingsChanged;
+    }
     QString source = _videoSettings->videoSource()->rawValue().toString();
     if (source == VideoSettings::videoSourceUDPH264)
         settingsChanged |= _updateVideoUri(0, QStringLiteral("udp://0.0.0.0:%1").arg(_videoSettings->udpPort()->rawValue().toInt()));
@@ -718,6 +718,28 @@ VideoManager::_updateSettings(unsigned id)
         settingsChanged |= _updateVideoUri(0, QStringLiteral("rtsp://192.168.42.1:554/live"));
 
     return settingsChanged;
+}
+
+//-----------------------------------------------------------------------------
+void
+VideoManager::setSecondaryRtspUrl(const QString& url)
+{
+    if (url == _secondaryRtspUrl) {
+        return;
+    }
+    _secondaryRtspUrl = url;
+    _restartVideo(1);
+}
+
+//-----------------------------------------------------------------------------
+void
+VideoManager::setMainVideoExternal(bool external)
+{
+    if (external == _mainVideoExternal) {
+        return;
+    }
+    _mainVideoExternal = external;
+    _restartVideo(0);
 }
 
 //-----------------------------------------------------------------------------
@@ -812,6 +834,25 @@ VideoManager::_startReceiver(unsigned id)
 }
 
 //----------------------------------------------------------------------------------------
+// A receiver that stopped is started again after a pause, not at once. With a camera that cannot be reached
+// (drone off, wrong address) the start fails in a fraction of a millisecond: restarted at once, it failed
+// about 1,700 times a second, which kept a processor core busy and flooded the logs.
+void
+VideoManager::_startReceiverLater(unsigned id)
+{
+    if (id > 1) {
+        return;
+    }
+    if (!_restartTimer[id]) {
+        _restartTimer[id] = new QTimer(this);
+        _restartTimer[id]->setSingleShot(true);
+        _restartTimer[id]->setInterval(kRestartDelayMs);
+        connect(_restartTimer[id], &QTimer::timeout, this, [this, id]() { _startReceiver(id); });
+    }
+    _restartTimer[id]->start();
+}
+
+//----------------------------------------------------------------------------------------
 void
 VideoManager::_stopReceiver(unsigned id)
 {
@@ -875,52 +916,3 @@ VideoManager::_aspectRatioChanged()
     emit aspectRatioChanged();
 }
 
-//-----------------------------------------------------------------------------
-void
-VideoManager::setStreamForwardUrl(const QString& url)
-{
-#if defined(QGC_GST_STREAMING)
-    if (_videoReceiver[0] != nullptr) {
-        _videoReceiver[0]->setStreamForwardUrl(url);
-        if (url.trimmed().isEmpty()) {
-            _streamTelemetryTimer.stop();
-        } else {
-            _sendStreamTelemetry();
-            _streamTelemetryTimer.start();
-        }
-        return;
-    }
-#endif
-    if (!url.trimmed().isEmpty()) {
-        _streamForwardActive = false;
-        _streamForwardStatus = tr("Video streaming is not supported in this build");
-        emit streamForwardStatusChanged();
-    }
-}
-
-//-----------------------------------------------------------------------------
-void
-VideoManager::_sendStreamTelemetry()
-{
-#if defined(QGC_GST_STREAMING)
-    if (_videoReceiver[0] == nullptr) {
-        return;
-    }
-
-    QJsonObject telemetry;
-    telemetry[QStringLiteral("ts")] = QDateTime::currentMSecsSinceEpoch();
-
-    const QGeoCoordinate coordinate = _activeVehicle ? _activeVehicle->coordinate() : QGeoCoordinate();
-    if (_activeVehicle && coordinate.isValid()) {
-        telemetry[QStringLiteral("lat")]        = coordinate.latitude();
-        telemetry[QStringLiteral("lon")]        = coordinate.longitude();
-        telemetry[QStringLiteral("alt_msl")]    = _activeVehicle->altitudeAMSL()->rawValue().toDouble();
-        telemetry[QStringLiteral("alt_rel")]    = _activeVehicle->altitudeRelative()->rawValue().toDouble();
-        telemetry[QStringLiteral("hdg")]        = _activeVehicle->heading()->rawValue().toDouble();
-    } else {
-        telemetry[QStringLiteral("no_position")] = true;
-    }
-
-    _videoReceiver[0]->setStreamMetadata(telemetry);
-#endif
-}

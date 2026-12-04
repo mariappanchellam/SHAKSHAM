@@ -1,5 +1,6 @@
 # Builds this repository's QGroundControl 4.2.x as Android APKs:
 #   armeabi-v7a - 32-bit ARM, for the SIYI MK15 and phones
+#   arm64-v8a   - 64-bit ARM, for 64-bit tablets and phones
 #   x86_64      - for the Android emulator on PCs
 # Mirrors upstream's v4.2.x android_32_release.yml toolchain
 # (Qt 5.15.2, qmake, NDK r21, GStreamer 1.18.x) on a current Linux runner.
@@ -55,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [armeabi-v7a, x86_64]
+        abi: [armeabi-v7a, arm64-v8a, x86_64]
     env:
       ANDROID_ABI: ${{ matrix.abi }}
       ARTIFACT: SakshamGroundControl-${{ matrix.abi }}.apk
@@ -115,18 +116,28 @@ jobs:
       # QGC 4.2.x hardcodes gstreamer-1.0-android-universal-1.18.5 at the source
       # root. 1.18.5 is no longer hosted upstream, so fall back to the closest
       # still-published release and unpack it under the expected name.
+      # The GStreamer server is sometimes unreachable for a while: keep the unpacked release in the cache
+      - name: Cache GStreamer for Android
+        id: gst-cache
+        uses: actions/cache@v4
+        with:
+          path: gstreamer-1.0-android-universal-${{ env.GST_VERSION }}
+          key: gstreamer-android-for-qgc42-v1
+
       - name: Install GStreamer for Android
+        if: steps.gst-cache.outputs.cache-hit != 'true'
         run: |
           base="https://gstreamer.freedesktop.org/data/pkg/android"
           gst_dir="gstreamer-1.0-android-universal-${GST_VERSION}"
           echo "Published GStreamer Android releases:"
           curl -fsSL -A "qgc-v4-android-build" "${base}/" | grep -o 'href="1\.[0-9.]*/"' | tr '\n' ' ' || true
           echo
-          for version in "$GST_VERSION" 1.18.6 1.20.7 1.20.6 1.20.5 1.22.12 1.22.11 1.22.10; do
+          # 1.22 and later do not compile with QGC 4.2's qmlglsink (newer glib, volatile g_once_init_enter)
+          for version in "$GST_VERSION" 1.18.6 1.20.7 1.20.6 1.20.5; do
             tarball="gstreamer-1.0-android-universal-${version}.tar.xz"
             url="${base}/${version}/${tarball}"
             echo "Trying ${url}"
-            if curl -fL --retry 3 --retry-delay 5 -A "qgc-v4-android-build" -o "$tarball" "$url"; then
+            if curl -fL --retry 8 --retry-all-errors --retry-delay 10 -A "qgc-v4-android-build" -o "$tarball" "$url"; then
               mkdir "$gst_dir"
               tar xf "$tarball" -C "$gst_dir"
               rm "$tarball"
@@ -187,6 +198,28 @@ jobs:
           mkdir -p package
           cp android-build/build/outputs/apk/release/android-build-release-signed.apk "package/${ARTIFACT}"
           ls -la package
+
+      # The app library before androiddeployqt strips it: tools/dhaksha/dhaksha_log.py uses it to name every
+      # function in a crash report of this build
+      - name: Keep crash symbols
+        working-directory: ${{ runner.temp }}/build
+        run: |
+          lib=$(find . -name "libQGroundControl_${ANDROID_ABI}.so" -not -path "./android-build/*" -printf '%s %p\n' \
+                | sort -n | tail -n 1 | cut -d' ' -f2-)
+          if [ -z "$lib" ]; then
+            echo "::warning::App library not found: no crash symbols for this build"
+            exit 0
+          fi
+          mkdir -p symbols
+          xz -T0 -6 -c "$lib" > "symbols/DhakshaGroundControl-${ANDROID_ABI}-symbols.so.xz"
+          ls -la "$lib" symbols
+
+      - name: Upload crash symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: DhakshaGroundControl-symbols-${{ env.ANDROID_ABI }}-${{ github.sha }}
+          path: ${{ runner.temp }}/build/symbols/
+          if-no-files-found: warn
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

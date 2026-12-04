@@ -48,6 +48,7 @@ Item {
     property real   _toolsMargin:           ScreenTools.defaultFontPixelWidth * 0.75
     property rect   _centerViewport:        Qt.rect(0, 0, width, height)
     property real   _rightPanelWidth:       ScreenTools.defaultFontPixelWidth * 30
+    property real   _instrumentWidth:       ScreenTools.defaultFontPixelWidth * 12  // DhakshaGroundControl: small HUD leaves room for the camera buttons
 
     QGCToolInsets {
         id:                     _totalToolInsets
@@ -108,10 +109,11 @@ Item {
 
     FlyViewInstrumentPanel {
         id:                         instrumentPanel
+        // DhakshaGroundControl: as high as possible, so the camera buttons under it sit high too
         anchors.margins:            _toolsMargin
         anchors.top:                multiVehiclePanelSelector.visible ? multiVehiclePanelSelector.bottom : parent.top
         anchors.right:              parent.right
-        width:                      _rightPanelWidth
+        width:                      _instrumentWidth
         spacing:                    _toolsMargin
         visible:                    QGroundControl.corePlugin.options.flyView.showInstrumentPanel && multiVehiclePanelSelector.showSingleVehiclePanel
         availableHeight:            parent.height - y - _toolsMargin
@@ -150,12 +152,14 @@ Item {
         property bool _verticalCenter: !QGroundControl.settingsManager.flyViewSettings.alternateInstrumentPanel.rawValue
     }
 
-    // DhakshaGroundControl: gimbal camera controls (SIYI / ViewPro / Skydroid)
+    // DhakshaGroundControl: gimbal camera controls (SIYI / ViewPro / Skydroid), split around the screen edges
     DhakshaCameraControls {
         id:                 cameraControls
-        anchors.margins:    _toolsMargin
-        anchors.right:      parent.right
-        anchors.top:        instrumentPanel.visible ? instrumentPanel.bottom : parent.top
+        anchors.fill:       parent
+        z:                  QGroundControl.zOrderWidgets
+        leftInset:          toolStrip.visible ? toolStrip.leftInset : 0
+        topInset:           parentToolInsets.topEdgeCenterInset
+        rightTopInset:      instrumentPanel.visible ? instrumentPanel.y + instrumentPanel.height : 0
     }
 
     TelemetryValuesBar {
@@ -167,7 +171,7 @@ Item {
         states: [
             State {
                 name: "bottom"
-                when: telemetryPanel.bottomMode
+                when: telemetryPanel.bottomMode && !cameraControls.visible
 
                 AnchorChanges {
                     target: telemetryPanel
@@ -183,16 +187,25 @@ Item {
                 }
             },
 
+            // With the camera controls the values stay at the bottom centre (clear of the map window),
+            // a little smaller, below the joystick at the left and the buttons at the right
             State {
                 name: "right-video"
-                when: !telemetryPanel.bottomMode && cameraControls.visible
+                when: cameraControls.visible
 
                 AnchorChanges {
                     target: telemetryPanel
-                    anchors.top: cameraControls.bottom
-                    anchors.bottom: undefined
-                    anchors.right: parent.right
+                    anchors.top: undefined
+                    anchors.bottom: parent.bottom
+                    anchors.right: undefined
                     anchors.verticalCenter: undefined
+                }
+
+                PropertyChanges {
+                    target:             telemetryPanel
+                    x:                  recalcXPosition()
+                    scale:              0.8
+                    transformOrigin:    Item.BottomLeft
                 }
             },
 
