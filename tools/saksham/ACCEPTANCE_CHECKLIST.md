@@ -12,7 +12,7 @@
 
 - The GCS with SakshamGroundControl installed, and a vehicle connected to it (or a simulator) so that
   there is telemetry to forward.
-- A laptop as the external system, with Python 3.6 or newer and `saksham_udp_listener.py` from this folder.
+- A laptop as the external system, with the `saksham_udp_listener` program built from this folder (see `README.md`).
 - The Cat-6 Ethernet cable, 5 m, that is supplied with the system.
 - An HDMI monitor and HDMI cable.
 - A tape measure.
@@ -35,8 +35,8 @@ Record the addresses actually used: GCS ______________  laptop ______________
 |---|---|---|---|
 | 1.1 | Laptop: note the link speed of the Ethernet adapter (adapter status / `ethtool`). | 100 Mb/s or 1000 Mb/s, link up | ☐ Pass ☐ Fail — speed: ______ |
 | 1.2 | GCS: set *External system IP address* to the laptop's address, *External system UDP port* to `14445`, *Forwarded MAVLink version* to **MAVLink 2.0**, tick *Enable MAVLink forwarding*. | Status line reads "Forwarding to <address>:14445 - N messages sent" and N keeps rising | ☐ Pass ☐ Fail |
-| 1.3 | Laptop: `python3 saksham_udp_listener.py --duration 60 --expect v2` | `RESULT: PASS`. Sender shown is the GCS's address. The vehicle's heartbeat, position and attitude are shown and follow the vehicle. | ☐ Pass ☐ Fail |
-| 1.4 | GCS: change *Forwarded MAVLink version* to **MAVLink 1.0**. Laptop: `python3 saksham_udp_listener.py --duration 60 --expect v1` | `RESULT: PASS`, all packets MAVLink 1.0 | ☐ Pass ☐ Fail |
+| 1.3 | Laptop: `saksham_udp_listener --duration 60 --expect v2` | `RESULT: PASS`. Sender shown is the GCS's address. The vehicle's heartbeat, position and attitude are shown and follow the vehicle. | ☐ Pass ☐ Fail |
+| 1.4 | GCS: change *Forwarded MAVLink version* to **MAVLink 1.0**. Laptop: `saksham_udp_listener --duration 60 --expect v1` | `RESULT: PASS`, all packets MAVLink 1.0 | ☐ Pass ☐ Fail |
 | 1.5 | Laptop: start the listener without options. Disconnect the Wi-Fi and any other network of the laptop and of the GCS, leaving only the cable. | Data keeps arriving: it travels over the RJ-45 cable | ☐ Pass ☐ Fail |
 | 1.6 | Unplug the Ethernet cable for 10 seconds, plug it in again. | Data stops while unplugged and resumes by itself after plugging in | ☐ Pass ☐ Fail |
 
